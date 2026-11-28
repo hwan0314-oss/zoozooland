@@ -1,6 +1,13 @@
 {
   "posts": [
     {
+      "id": "18215298211366438",
+      "image": "images/instagram/18215298211366438.jpg",
+      "caption": "알파카는 무리 동물이다.",
+      "permalink": "https://www.instagram.com/reel/DgSNGcoB-AD/",
+      "timestamp": "2026-11-28T12:00:38+0000"
+    },
+    {
       "id": "18136846003783318",
       "image": "images/instagram/18136846003783318.jpg",
       "caption": "닮아서 곁에 있는 게 아니라",
@@ -55,13 +62,6 @@
       "caption": "새끼 알파카는 태어난 지 몇 시간 만에 스스로 일어서 걷는다.",
       "permalink": "https://www.instagram.com/reel/Ddyj2GIkpUy/",
       "timestamp": "2026-09-27T12:00:55+0000"
-    },
-    {
-      "id": "18347515702269078",
-      "image": "images/instagram/18347515702269078.jpg",
-      "caption": "추석당일은 11시 오픈!!!! 이용시간을 참고해주세요~",
-      "permalink": "https://www.instagram.com/reel/DdlHlokCIcG/",
-      "timestamp": "2026-09-22T06:43:40+0000"
     }
   ]
 }
