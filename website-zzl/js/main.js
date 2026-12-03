@@ -418,15 +418,18 @@
     const el = document.querySelector('.notices-swiper');
     if (!el || el.dataset.swiper) return;
     el.dataset.swiper = 'pending';
+    // CSS·JS 중 하나라도 못 불러오거나 초기화가 실패하면 공지를 세로 목록으로 모두 보인다 (style.css 「fallback」).
+    // 'ready'는 Swiper 초기화가 끝난 뒤에만 붙인다.
     const start = () => loadSwiperLib().then(() => {
-      el.dataset.swiper = 'ready';
+      if (typeof Swiper !== 'function') throw new Error('Swiper not loaded');
       new Swiper(el, {
         loop, grabCursor: true, keyboard: { enabled: true },
         autoplay: loop ? { delay: 4500, disableOnInteraction: false, pauseOnMouseEnter: true } : false,
         pagination: { el: '.swiper-pagination', clickable: true },
         navigation: { nextEl: '.swiper-button-next', prevEl: '.swiper-button-prev' },
       });
-    }).catch(() => {});
+      el.dataset.swiper = 'ready';
+    }).catch(() => { el.dataset.swiper = 'fallback'; });
     if (!('IntersectionObserver' in window)) return start();
     const io = new IntersectionObserver(entries => {
       if (!entries.some(e => e.isIntersecting)) return;
