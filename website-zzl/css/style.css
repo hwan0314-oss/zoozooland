@@ -653,6 +653,14 @@ section {
 .notices-swiper:not([data-swiper="ready"]) .swiper-button-prev,
 .notices-swiper:not([data-swiper="ready"]) .swiper-button-next { display: none; }
 .notices-swiper { padding-bottom: 48px !important; }
+/* Swiper를 못 불러왔거나 초기화가 실패하면(data-swiper="fallback") 공지를 세로 목록으로 모두 보인다.
+   Swiper CSS만 불러온 경우에도 잘리지 않도록 Swiper 기본 배치(가로 줄·이동·높이)를 덮어쓴다. */
+.notices-swiper[data-swiper="fallback"] { overflow: visible; padding-bottom: 0 !important; }
+.notices-swiper[data-swiper="fallback"] .swiper-wrapper {
+  flex-direction: column; gap: 16px; height: auto; transform: none !important;
+}
+.notices-swiper[data-swiper="fallback"] .swiper-slide { width: 100% !important; height: auto; margin: 0 !important; transform: none !important; }
+.notices-swiper[data-swiper="fallback"] .swiper-pagination { display: none; }
 .notices-swiper .swiper-slide {
   border: 1px solid rgba(255,255,255,0.08);
   overflow: hidden;
