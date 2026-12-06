@@ -1,6 +1,13 @@
 {
   "posts": [
     {
+      "id": "17932832070179861",
+      "image": "images/instagram/17932832070179861.jpg",
+      "caption": "초코는 가만히 있는 법이 없다.",
+      "permalink": "https://www.instagram.com/reel/Dgmzde9oEOv/",
+      "timestamp": "2026-12-06T12:00:35+0000"
+    },
+    {
       "id": "17919931620524748",
       "image": "images/instagram/17919931620524748.jpg",
       "caption": "다들 같은 옷 입고",
@@ -55,13 +62,6 @@
       "caption": "",
       "permalink": "https://www.instagram.com/reel/DeCPSxgiSok/",
       "timestamp": "2026-10-03T14:08:59+0000"
-    },
-    {
-      "id": "18019673189933935",
-      "image": "images/instagram/18019673189933935.jpg",
-      "caption": "",
-      "permalink": "https://www.instagram.com/reel/Dd9iF5yPSIj/",
-      "timestamp": "2026-10-01T18:16:55+0000"
     }
   ]
 }
