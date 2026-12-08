@@ -69,6 +69,7 @@ cd deploy && python3 -m http.server 8765   # http://localhost:8765
 - 대표전화 031-962-4500 / 제휴 hwan9740@zoozoo.kr
 - 단체: 단체 예약 페이지 `https://booking.zoozoo.kr/group` (`settings.json`의 `group_booking_url`). 단체 이메일 문의는 받지 않음
 - 단체 식사: 2026-11부터 쥬쥬랜드 직영. 문의는 대표전화(031-962-4500) 또는 단체 예약 요청사항. 도시락 지참 가능. 금액은 바뀔 수 있어 홈페이지에 적지 않음 (FAQ·단체 섹션에 안내). 예전 위탁 업체(쥬쥬레스토랑) 번호와 도시락 안내 이미지는 내림
+- 겨울 단체 올인원 패키지(2026-12~): 1인 25,000원(입장·회전썰매·단체식사·먹이 1개). 공지 슬라이더 첫 장 + 단체 섹션 `winter-pkg` 블록. 온라인 예약 시 요청사항(비고)에 「겨울 올인원 패키지 이용」, 전화 예약도 가능. 기간 끝나면 둘 다 내림
 - 예약: 네이버 예약 (URL은 `website/data/products.json`)
 - 분석: GA4 `G-HF2XRXQE6X`, Microsoft Clarity (`data-track` 속성으로 클릭 이벤트 전송)
 - 브랜드 언어: ZZL = "즐", 동물은 "쥬민". 카피는 "ZZL겨볼까?"처럼 ZZL 말장난을 살린다.

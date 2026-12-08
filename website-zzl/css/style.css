@@ -764,3 +764,13 @@ section {
   .season-leaves-toggle { display: none; left: 16px; bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
   body.has-booking-bar .season-leaves-toggle { display: flex; }
 }
+
+/* ── 단체 섹션: 겨울 단체 올인원 패키지 ── */
+.winter-pkg { display: flex; gap: 16px; align-items: flex-start; padding: 16px; margin-bottom: 24px; border: 1px solid rgba(255,255,255,0.15); background: rgba(255,255,255,0.04); }
+.winter-pkg-thumb { flex: 0 0 96px; display: block; }
+.winter-pkg-thumb img { width: 96px; height: auto; display: block; }
+.winter-pkg-body { min-width: 0; }
+.winter-pkg-label { font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.08em; color: var(--zzl-lime); margin-bottom: 4px; }
+.winter-pkg-title { font-weight: 900; color: #fff; font-size: 16px; line-height: 1.35; margin-bottom: 6px; word-break: keep-all; }
+.winter-pkg-text { color: var(--text-dim); font-size: 13px; line-height: 1.6; word-break: keep-all; }
+.winter-pkg-text b { color: #fff; font-weight: 700; }
