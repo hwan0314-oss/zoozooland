@@ -666,6 +666,8 @@ section {
   overflow: hidden;
 }
 .notice-img { width: 100%; height: auto; display: block; }
+/* 세로 포스터도 한 화면에 들어오게: 높이를 화면의 80%로 제한하고 가운데 정렬 */
+.notices-swiper .notice-img { width: auto; max-width: 100%; max-height: 80vh; margin-inline: auto; }
 .swiper-button-prev, .swiper-button-next {
   width: 40px !important; height: 40px !important;
   background: rgba(212,255,0,0.1);
