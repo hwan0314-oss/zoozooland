@@ -122,7 +122,7 @@
           "name": "먹이주기 체험을 할 수 있나요?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "네. 당근은 기니피그·염소·양·알파카·사슴·라마·토끼에게, 야채와 사료는 염소·양·알파카·사슴·라마에게 줄 수 있어요. 호수에서는 잉어먹이로 잉어와 오리에게 줄 수 있어요. 허가된 먹이만 주실 수 있습니다."
+            "text": "네. 당근은 기니피그·염소·양·알파카·사슴·라마·토끼에게, 야채와 사료는 염소·양·알파카·사슴·라마에게 줄 수 있어요. 호수에서는 잉어먹이로 잉어와 오리에게, 양 분유 체험장에서는 양에게 분유를 줄 수 있어요. 허가된 먹이만 주실 수 있습니다."
           }
         },
         {
@@ -379,6 +379,7 @@
 <li><span class="font-ko text-white font-semibold">당근:</span> <span class="font-ko">기니피그 · 염소 · 양 · 알파카 · 사슴 · 라마 · 토끼</span></li>
 <li><span class="font-ko text-white font-semibold">야채 및 사료:</span> <span class="font-ko">염소 · 양 · 알파카 · 사슴 · 라마</span></li>
 <li><span class="font-ko text-white font-semibold">잉어먹이 (호수):</span> <span class="font-ko">잉어 · 오리</span></li>
+<li><span class="font-ko text-white font-semibold">양 분유 (양 분유 체험장):</span> <span class="font-ko">양</span></li>
 <!-- /ssg:feeding --></ul>
       </div>
 
@@ -565,7 +566,7 @@
     <div class="flex gap-3">
       <button id="btnMapZoom"
         class="btn-zzl mono text-[10px] px-4 py-3">FULLSCREEN</button>
-      <a href="images/guidemap.pdf" download="ZZL_가이드맵.pdf" id="dlGuideMap"
+      <a href="images/guidemap-261208.pdf" download="쥬쥬랜드_가이드맵_2026-12.pdf" id="dlGuideMap"
          data-track="guidemap_download" data-cta="guidemap"
          class="btn-zzl-fill mono text-[10px] px-4 py-3">DOWNLOAD PDF</a>
     </div>
@@ -581,7 +582,7 @@
 
   <div class="map-container border border-white/10 relative overflow-hidden cursor-pointer group"
        id="gmapPreview">
-    <img src="images/guidemap.png" alt="ZZL 가이드맵" class="w-full h-auto block"
+    <img src="images/guidemap-261208.webp" width="2400" height="1697" alt="쥬쥬랜드 가이드맵: 동물 빌리지 위치, 편의시설, 프로그램 시간, 먹이체험 안내" class="w-full h-auto block"
          id="gmapImg" loading="lazy">
     <!-- 이미지 없을 때 -->
     <div id="gmapMissing" style="display:none"
@@ -602,10 +603,10 @@
 <!-- 가이드맵 모달 (전체화면) -->
 <div class="map-modal" id="mapModal" aria-hidden="true" role="dialog" aria-modal="true">
   <div class="map-modal-img-area" id="mapModalArea">
-    <img data-src="images/guidemap.png" alt="ZZL 가이드맵" class="map-modal-img" id="mapModalImg">
+    <img data-src="images/guidemap-261208.png" alt="쥬쥬랜드 가이드맵 크게 보기" class="map-modal-img" id="mapModalImg">
   </div>
   <button class="map-modal-close" id="mapModalClose" aria-label="닫기">✕</button>
-  <a href="images/guidemap.pdf" download="ZZL_가이드맵.pdf" class="map-modal-dl">DOWNLOAD</a>
+  <a href="images/guidemap-261208.pdf" download="쥬쥬랜드_가이드맵_2026-12.pdf" class="map-modal-dl">DOWNLOAD</a>
   <div class="map-modal-hint">PINCH · ZOOM · DBL TAP</div>
 </div>
 
@@ -645,7 +646,7 @@
 </details>
 <details class="faq-item" hidden data-faq-extra>
   <summary>먹이주기 체험을 할 수 있나요?</summary>
-  <div class="faq-a">네. 당근은 기니피그·염소·양·알파카·사슴·라마·토끼에게, 야채와 사료는 염소·양·알파카·사슴·라마에게 줄 수 있어요. 호수에서는 잉어먹이로 잉어와 오리에게 줄 수 있어요. 허가된 먹이만 주실 수 있습니다.</div>
+  <div class="faq-a">네. 당근은 기니피그·염소·양·알파카·사슴·라마·토끼에게, 야채와 사료는 염소·양·알파카·사슴·라마에게 줄 수 있어요. 호수에서는 잉어먹이로 잉어와 오리에게, 양 분유 체험장에서는 양에게 분유를 줄 수 있어요. 허가된 먹이만 주실 수 있습니다.</div>
 </details>
 <details class="faq-item" hidden data-faq-extra>
   <summary>공연이나 동물 설명회는 언제 하나요?</summary>
