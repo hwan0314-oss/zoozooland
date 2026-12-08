@@ -193,7 +193,8 @@ if notice_list:
     for n in notice_list:
         img_tag = f'<img src="{h(n["image"])}" alt="{h(n.get("alt", "공지"))}" class="notice-img" loading="lazy">'
         inner   = (
-            f'<a href="{h(n["link"])}" target="_blank" rel="noopener">{img_tag}</a>'
+            (f'<a href="{h(n["link"])}">{img_tag}</a>' if str(n["link"]).startswith('#')   # 같은 페이지 안 이동
+             else f'<a href="{h(n["link"])}" target="_blank" rel="noopener">{img_tag}</a>')
             if n.get('link') else img_tag
         )
         slides.append(f'<div class="swiper-slide">{inner}</div>')

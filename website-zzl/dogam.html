@@ -278,7 +278,7 @@ dl.rows{border-top:1px solid rgba(255,255,255,0.07)}
 
 <div id="mapDiv"></div>
 <a href="/#guidemap" class="ov-back">← HOME</a>
-<a href="images/guidemap.pdf" download="ZZL_가이드맵.pdf" class="ov-pdf">MAP PDF</a>
+<a href="images/guidemap-261208.pdf" download="쥬쥬랜드_가이드맵_2026-12.pdf" class="ov-pdf">MAP PDF</a>
 <button id="dexBtn">도감 0/54</button>
 
 <div id="gpsBar" class="gps-pill">
@@ -336,14 +336,14 @@ dl.rows{border-top:1px solid rgba(255,255,255,0.07)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="dogam/zzl-parts.js"></script>
-<script src="dogam/zzl-species.js"></script>
+<script src="dogam/zzl-species.js?v=2"></script>
 <script src="dogam/zzl-species2.js"></script>
-<script src="dogam/zzl-dex-app.js"></script>
+<script src="dogam/zzl-dex-app.js?v=2"></script>
 <script src="dogam/zzl-info.js"></script>
 <script>
 /* ═══════════════════════════════════════════════════════════
    쥬쥬랜드 동물도감 v2  |  가이드맵 GPS 연동 버전
-   실제 guidemap.png 위에 동물 블록이 GPS 좌표에 등장
+   실제 guidemap-261208.png 위에 동물 블록이 GPS 좌표에 등장
    동물 이름 먼저 공개 → 조각 퍼즐 → 도감 등록 애니메이션
 ═══════════════════════════════════════════════════════════ */
 var SP=ZZL_SPECIES, S=ZDX.save, SND=ZDX.sound;
@@ -389,7 +389,7 @@ function gpsToLeaflet(lng,lat){var p=gpsToNaturalPx(lng,lat);return px2ll(p.x,p.
 /* ── Leaflet ─────────────────────────────────────── */
 var lmap=L.map('mapDiv',{crs:L.CRS.Simple,minZoom:-5,maxZoom:4,
   zoomControl:false,attributionControl:false,bounceAtZoomLimits:false,zoomSnap:0,zoomDelta:0.5});
-L.imageOverlay('images/guidemap.png',leafBounds).addTo(lmap);
+L.imageOverlay('images/guidemap-261208.png',leafBounds).addTo(lmap);
 lmap.fitBounds(leafBounds,{animate:false});
 lmap.setMaxBounds([[-200,-200],[IMG_H+200,IMG_W+200]]);
 

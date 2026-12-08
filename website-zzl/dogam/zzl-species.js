@@ -19,7 +19,7 @@ var S = [
 
 /* ── 알파카 ─────────────────────────────────────── */
 {
-  id: 'A001', kname: '알파카', ename: 'Alpaca', zone: '알파카 빌리지', n: 13,
+  id: 'A001', kname: '알파카', ename: 'Alpaca', zone: '알파카 힐링산책본부', n: 13,
   parts: 4, tell: '뭉친 털 + 앞머리 + 짧은 삼각 귀',
   rivals: ['라마'],
   model: {
