@@ -767,6 +767,8 @@ section {
 
 /* ── 겨울 올인원 패키지 (단체 섹션 블록 + RESERVE 한 줄 안내) ── */
 .winter-pkg { display: flex; gap: 16px; align-items: flex-start; padding: 16px; margin-bottom: 24px; border: 1px solid rgba(255,255,255,0.15); background: rgba(255,255,255,0.04); }
+.winter-pkg-thumb { flex: 0 0 96px; display: block; }
+.winter-pkg-thumb img { width: 96px; height: auto; display: block; }
 .winter-pkg-body { min-width: 0; flex: 1 1 auto; }
 .winter-pkg-list { margin: 0 0 8px; padding-left: 1.1em; list-style: disc; color: var(--text-dim); font-size: 13px; line-height: 1.7; word-break: keep-all; }
 .winter-pkg-list li::marker { color: var(--zzl-lime); }
