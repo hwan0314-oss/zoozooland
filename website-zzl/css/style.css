@@ -765,22 +765,11 @@ section {
   body.has-booking-bar .season-leaves-toggle { display: flex; }
 }
 
-/* ── 겨울 올인원 패키지 (단체 섹션 블록 + RESERVE 한 줄 안내) ── */
+/* ── 단체 섹션: 겨울 단체 올인원 패키지 ── */
 .winter-pkg { display: flex; gap: 16px; align-items: flex-start; padding: 16px; margin-bottom: 24px; border: 1px solid rgba(255,255,255,0.15); background: rgba(255,255,255,0.04); }
 .winter-pkg-thumb { flex: 0 0 96px; display: block; }
 .winter-pkg-thumb img { width: 96px; height: auto; display: block; }
-.winter-pkg-body { min-width: 0; flex: 1 1 auto; }
-.winter-pkg-list { margin: 0 0 8px; padding-left: 1.1em; list-style: disc; color: var(--text-dim); font-size: 13px; line-height: 1.7; word-break: keep-all; }
-.winter-pkg-list li::marker { color: var(--zzl-lime); }
-.winter-pkg-btn { display: inline-block; margin-top: 12px; padding: 10px 18px; border: 1px solid var(--zzl-lime); color: var(--zzl-lime); font-size: 13px; font-weight: 700; white-space: nowrap; transition: background .2s, color .2s; }
-.winter-pkg-btn:hover { background: var(--zzl-lime); color: var(--forest-black); }
-.winter-pkg-note { margin-top: 10px; color: var(--text-faint); font-size: 12px; line-height: 1.6; word-break: keep-all; }
-.winter-pkg--strip { align-items: center; margin-bottom: 32px; border-color: var(--zzl-lime); }
-.winter-pkg--strip .winter-pkg-btn { margin-top: 0; flex: 0 0 auto; }
-@media (max-width: 767px) {
-  .winter-pkg--strip { flex-direction: column; align-items: stretch; }
-  .winter-pkg--strip .winter-pkg-btn { text-align: center; }
-}
+.winter-pkg-body { min-width: 0; }
 .winter-pkg-label { font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.08em; color: var(--zzl-lime); margin-bottom: 4px; }
 .winter-pkg-title { font-weight: 900; color: #fff; font-size: 16px; line-height: 1.35; margin-bottom: 6px; word-break: keep-all; }
 .winter-pkg-text { color: var(--text-dim); font-size: 13px; line-height: 1.6; word-break: keep-all; }
