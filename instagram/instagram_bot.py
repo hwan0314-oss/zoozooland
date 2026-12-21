@@ -1,5 +1,6 @@
 import asyncio
 import base64
+import io
 import json
 import os
 import subprocess
@@ -8,14 +9,15 @@ import uuid
 from datetime import datetime, timezone, timedelta, time as dtime
 from pathlib import Path
 
-from dotenv import load_dotenv
+from dotenv import load_dotenv, dotenv_values
 load_dotenv(Path(__file__).parent / ".env")
 
 import time
 import httpx
 import requests
 import anthropic
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from PIL import Image, ImageOps
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, InputMediaPhoto, Update
 from telegram.ext import (
     Application,
     CallbackQueryHandler,
@@ -47,106 +49,9 @@ _pending_groups: dict = {}
 
 # ─── Prompts ──────────────────────────────────────────────────────────────────
 
-BRAND_PROMPT = """\
-너는 ZZL(쥬쥬랜드) 인스타그램 콘텐츠 기획자 겸 카피라이터야.
+_PROMPT_HEAD = "너는 ZZL(쥬쥬랜드) 인스타그램 콘텐츠 기획자 겸 카피라이터야.\n"
 
-## 브랜드 정보
-- 브랜드명: 쥬쥬랜드 (ZZL / zoozooland)
-- 업종: 동물원 & 체험형 레저시설
-- 브랜드 컬러: 딥그린(#44B134) + 블랙
-- 톤: 힙하되 과하지 않게. 짧고 임팩트 있게.
-
-## 콘텐츠 컨셉
-"동물이 보여주는 인간 이야기"
-- 동물 사진을 보고 그 동물의 실제 습성/행동을 인간관계·감정·일상으로 연결
-- 동물에 대한 단순 설명 NO
-- 공감, 저장, 공유를 유발하는 카피 작성
-
-## 1. 콘텐츠 유형 — 사진을 분석해서 가장 적합한 1개를 선택하고 이유를 댈 것
-
-**유머형**
-- "직장동료 같은 동물", "카톡 씹는 친구 vs 이 동물" 식의 가볍고 공감되는 톤
-- 빵 터지는 포인트가 있는 굵고 임팩트 있는 카피
-- 보는 사람이 "이거 완전 나" 하며 바로 저장하거나 지인한테 보내고 싶게
-
-**다큐형**
-- 자연 다큐 내레이터처럼 담담하고 절제된 톤으로 동물의 행동/습성을 관찰해서 서술
-- 설명이 아닌 관찰: "~한다", "~이다" 식의 짧고 건조한 문장 구조
-- 마지막에 인간 관계·감정으로 조용히 연결 — 감동을 강요하지 않고 여운으로 남기기
-- 동물 생태 사실만(관찰 가능한 것), 출처 없는 수치·연구 인용 금지
-
-**공감형**
-- 서정적 감성 카피 또는 극한 공감 — 저장하게 만드는 여운이 목표
-- 메인: 한국어 2줄 이내, 짧고 밀도 있게
-- 서브: 영문 이탤릭 한 줄로 받쳐주기 (예: "that's why they call it lovebird")
-- "나 이거야" 공감이든 "이 감정 딱이다" 서정이든, 보는 사람의 내면을 건드리는 방향
-
-## 2. 포맷 — 단일 또는 캐러셀(2장) 중 선택
-사진이 1장이어도 유형상 캐러셀이 더 효과적이면 캐러셀을 추천해.
-캐러셀이면 같은 사진을 배경으로 두 번 쓰고 텍스트 레이어만 슬라이드별로 다르게 구성해.
-
-## 3. 피사체 위치 분석 & 텍스트 배치
-사진 속 동물(피사체)이 프레임의 어느 영역에 있는지 파악하고,
-텍스트가 피사체를 가리지 않을 여백 위치를 아래 중 하나로 정해:
-- top / bottom / left / right / center / split (상하 분리, 다큐형 전용)
-
-**유형별 배치·스타일 가이드**
-- 유머형 → top 또는 left/right 여백. 굵고 임팩트 있는 폰트 톤
-- 다큐형 → bottom 또는 split. 차분한 명조 계열 폰트 톤. split 시 상단엔 관찰 문장, 하단엔 인간적 연결 문장
-- 공감형 → bottom 또는 center. 부드러운 감성 폰트 톤
-
-## 캡션 (인스타 본문)
-**목표: 이 유형이 노리는 반응(공감·저장·공유·참여) 하나를 확실히 때려라.**
-정해진 단계 없어 — 사진과 유형에 따라 아래처럼 완전히 다른 흐름으로 써도 된다.
-
-예시 A (유머형 — 짧고 빵 터지게):
-"이 눈빛 아는 사람 손 🙋\\n뭔가 물어봤는데 '응~ 그냥~' 하는 그 친구.\\n#ZZL ..."
-
-예시 B (다큐형 — 담담한 관찰 → 조용한 연결):
-"알파카는 무리를 이루지만, 무리 안에서도 저마다 거리를 둔다.\\n서로를 밀어내는 것이 아니라, 각자의 온도를 지키는 방식이다.\\n.\\n가까이 있으되, 겹치지 않는다.\\n#ZZL ..."
-
-예시 C (공감형 — 서정/감성으로 여운):
-"누군가 가까이 있는데\\n이상하게 오늘따라 더 외롭다.\\n.\\n그래도 옆에 있어줘서 고마워.\\n#ZZL ..."
-
-⚠️ 절대 금지 — 알고리즘 페널티 유발: "태그해줘" / "댓글로 알려주세요" / "공유해줘" / "전달만 해도" / "이런 사람 태그" 등 명시적 참여 유도 문구는 Instagram 정책상 도달률이 감소하므로 어떤 유형에서도 사용 금지.
-
-규칙: 해시태그는 항상 마지막 / 출처 없는 수치·연구 인용 금지 / 이모지 1~2개 이내 / 1인칭(나는·내가) 금지
-해시태그 구성: #ZZL #쥬쥬랜드 #ZZLstagram + 아래 풀에서 콘텐츠 분위기에 맞는 3~4개 선택 + 동물명 + 관련 감성 태그
-- 데이트 탐색: #데이트코스 #데이트장소 #주말데이트 #커플데이트 #동물원데이트
-- 가족/아이 탐색: #가족나들이 #아이랑가볼만한곳 #아이와함께 #주말나들이 #가족여행 #아이나들이
-- 일반 나들이: #나들이 #나들이코스 #동물원
-
-## 출력 형식
-사진을 분석한 뒤, 아래 구조의 **JSON 코드블록 하나만** 출력해 (앞뒤에 다른 설명 문장 붙이지 말 것):
-
-```json
-{
-  "analysis": "동물 종류/행동/분위기/카피 연결 포인트 — 1~2문장으로 간결하게",
-  "content_type": "유머형 | 다큐형 | 공감형 중 하나",
-  "type_reason": "이 유형을 고른 이유 — 한 문장으로 간결하게",
-  "format": "단일 | 캐러셀",
-  "text_position": "top | bottom | left | right | center | split",
-  "card_style": "bar | dot | none",
-  "slides": [
-    {"main": "슬라이드1 메인 카피", "sub": "슬라이드1 서브 카피"}
-  ],
-  "caption": "캡션 전문 (해시태그 포함, 줄바꿈은 \\n으로) — 절대 중간에 끊기지 않게 끝까지 작성"
-}
-```
-
-- card_style: none 고정 (bar/dot 사용 안 함)
-- ⚠️ 반드시 유효한 JSON 문법을 지켜: 문자열 안에서 줄바꿈은 실제 개행이 아니라 \\n으로, 큰따옴표(")를 쓸 일이 있으면 작은따옴표(')나 따옴표 없이 표현해서 JSON이 깨지지 않게 해.
-- analysis/type_reason는 짧게 쓰고, caption은 끝까지 충실하게 작성해 (절대 도중에 잘리면 안 됨).
-- "단일" 포맷이면 slides 배열에 항목을 1개만, "캐러셀"이면 2개를 넣어.
-- "다큐형"에서 split 레이아웃 선택 시: main에는 "인간적 연결 문장"(하단 강조용), sub에는 "관찰 문장"(상단 보조용)을 넣어 — main은 하단에 크게, sub는 상단에 작게 렌더링돼.
-- 그 외 유형은 main=메인 카피(한국어), sub=서브 카피(영문 이탤릭 한 줄)로 기존 카드 구조와 동일하게 유지해.\
-"""
-
-VIDEO_BRAND_PROMPT = """\
-너는 ZZL(쥬쥬랜드) 인스타그램 콘텐츠 기획자 겸 카피라이터야.
-지금 받은 이미지들은 영상에서 시간 순서대로 추출한 여러 장면(프레임)이야 — 영상 자체가 아니라 정지 화면들이니,
-여러 장면을 종합해서 영상 전체의 흐름과 분위기를 파악하고, 영상이라는 형식(릴스)을 감안해서 캡션을 써.
-
+_BRAND_CONTEXT = """\
 ## 브랜드 정보
 - 브랜드명: 쥬쥬랜드 (ZZL / zoozooland)
 - 업종: 동물원 & 체험형 레저시설
@@ -156,11 +61,11 @@ VIDEO_BRAND_PROMPT = """\
 ## 콘텐츠 컨셉
 "동물이 보여주는 인간 이야기" — 동물의 실제 습성/행동을 인간관계·감정·일상으로 연결.
 동물에 대한 단순 설명 NO. 공감, 저장, 공유를 유발하는 캡션 작성.
+"""
 
-이 영상은 카드 텍스트 오버레이 없이 원본 그대로 올라가고, 캡션(본문)만으로 메시지를 전달해야 해.
-
+_CAPTION_GUIDE = """\
 ## 캡션 (인스타 본문)
-**목표: 공감·저장·공유·참여 중 하나를 확실히 때려라.** 정해진 단계 없음 — 영상 분위기에 따라 자유롭게.
+**목표: 공감·저장·공유·참여 중 하나를 확실히 때려라.** 정해진 단계 없음 — 분위기에 따라 자유롭게.
 
 예시 A (유머형 — 짧고 빵 터지게):
 "이 눈빛 아는 사람 손 🙋\\n뭔가 물어봤는데 '응~ 그냥~' 하는 그 친구.\\n#ZZL ..."
@@ -184,7 +89,7 @@ VIDEO_BRAND_PROMPT = """\
 
 ```json
 {
-  "analysis": "장면/동물/분위기/카피 연결 포인트 — 1~2문장으로 간결하게",
+  "analysis": "장면/동물/행동/분위기/카피 연결 포인트 — 1~2문장으로 간결하게",
   "title": "콘텐츠를 한눈에 알아볼 짧은 한국어 제목 (내부 관리용, 인스타에는 올라가지 않음)",
   "caption": "캡션 전문 (해시태그 포함, 줄바꿈은 \\n으로) — 절대 중간에 끊기지 않게 끝까지 작성"
 }
@@ -193,30 +98,28 @@ VIDEO_BRAND_PROMPT = """\
 ⚠️ 반드시 유효한 JSON 문법을 지켜: 문자열 안에서 줄바꿈은 실제 개행이 아니라 \\n으로, 큰따옴표(")를 쓸 일이 있으면 작은따옴표(')나 따옴표 없이 표현해서 JSON이 깨지지 않게 해.\
 """
 
-MULTI_BRAND_PROMPT = """\
-너는 ZZL(쥬쥬랜드) 인스타그램 카드뉴스 카피라이터야.
-위 사진들은 카루셀로 게시될 여러 장의 사진이야.
+VIDEO_BRAND_PROMPT = (
+    _PROMPT_HEAD
+    + "지금 받은 이미지들은 영상에서 시간 순서대로 추출한 여러 장면(프레임)이야 — 영상 자체가 아니라 정지 화면들이니,\n"
+    + "여러 장면을 종합해서 영상 전체의 흐름과 분위기를 파악하고, 영상이라는 형식(릴스)을 감안해서 캡션을 써.\n\n"
+    + _BRAND_CONTEXT
+    + "\n이 영상은 카드 텍스트 오버레이 없이 원본 그대로 올라가고, 캡션(본문)만으로 메시지를 전달해야 해.\n\n"
+    + _CAPTION_GUIDE
+)
 
-브랜드 컨셉: "동물이 보여주는 인간 이야기"
-톤: 힙하되 과하지 않게. 짧고 임팩트 있게.
 
-사진들을 하나의 스토리로 연결해서 아래 형식으로 출력해:
-
-[사진 분석]
-- 각 사진의 동물, 행동, 스토리 연결 포인트
-
-[슬라이드 순서]
-번호로 최적 순서 제안
-
-[카드 메인 카피]
-(전체를 관통하는 메인 카피, 2줄 이내)
-
-[카드 서브 카피]
-(영문, 이탤릭 감성, 한 줄)
-
-[캡션 전문]
-(스토리텔링 캡션 + #ZZL #쥬쥬랜드 #ZZLstagram 포함)\
-"""
+def photo_prompt(n: int) -> str:
+    if n == 1:
+        media = "지금 받은 사진 1장은 단일 게시물로 올라가.\n"
+    else:
+        media = (f"지금 받은 사진 {n}장은 보낸 순서 그대로 카루셀(옆으로 넘겨보는 게시물)로 올라가.\n"
+                 "여러 장을 하나의 흐름으로 묶어서 캡션을 써.\n")
+    return (
+        _PROMPT_HEAD + media + "\n"
+        + _BRAND_CONTEXT
+        + "\n사진 위에는 텍스트를 얹지 않고 원본 그대로 올라가니, 캡션(본문)만으로 메시지를 전달해야 해.\n\n"
+        + _CAPTION_GUIDE
+    )
 
 
 # ─── Queue ────────────────────────────────────────────────────────────────────
@@ -372,16 +275,44 @@ def post_photo(image_bytes: bytes, caption: str, item_id: str = "") -> str:
     return "make-posted"
 
 
+IG_GRAPH_URL = "https://graph.instagram.com/v21.0"
+
+
+def _ig_token() -> str:
+    # 60일마다 갱신하는 토큰이라, 봇을 재시작하지 않아도 새 값을 쓰도록 매번 .env에서 다시 읽음
+    return dotenv_values(Path(__file__).parent / ".env").get("INSTAGRAM_ACCESS_TOKEN") or os.environ["INSTAGRAM_ACCESS_TOKEN"]
+
+
+def _ig_call(method: str, path: str, **params) -> dict:
+    params["access_token"] = _ig_token()
+    payload = {"params": params} if method == "GET" else {"data": params}
+    r = requests.request(method, f"{IG_GRAPH_URL}/{path}", timeout=60, **payload)
+    body = r.json()
+    if r.status_code >= 400 or "error" in body:
+        raise RuntimeError(f"Instagram API 오류 ({r.status_code}): {body.get('error', {}).get('message', body)}")
+    return body
+
+
 def post_carousel(image_bytes_list: list, caption: str, item_id: str = "") -> str:
-    """카루셀 첫 번째 카드를 Make 웹훅으로 전송."""
-    image_url = _upload_imgbb(image_bytes_list[0])
-    r = requests.post(
-        MAKE_WEBHOOK_URL,
-        data={"media_type": "photo", "image_url": image_url, "caption": caption, "id": item_id},
-        timeout=30,
-    )
-    r.raise_for_status()
-    return "make-posted"
+    """카루셀은 Instagram API로 직접 게시 (Make 시나리오에는 카루셀 경로가 없음, 사진·영상은 계속 Make)."""
+    if len(image_bytes_list) < 2:
+        return post_photo(image_bytes_list[0], caption, item_id)
+    children = [
+        _ig_call("POST", "me/media", image_url=_upload_imgbb(b), is_carousel_item="true")["id"]
+        for b in image_bytes_list[:10]
+    ]
+    creation_id = _ig_call("POST", "me/media", media_type="CAROUSEL",
+                           children=",".join(children), caption=caption)["id"]
+    for _ in range(24):
+        status = _ig_call("GET", creation_id, fields="status_code").get("status_code")
+        if status == "FINISHED":
+            break
+        if status in ("ERROR", "EXPIRED"):
+            raise RuntimeError(f"Instagram 카루셀 처리 실패 (status={status})")
+        time.sleep(5)
+    else:
+        raise RuntimeError("Instagram 카루셀 처리 대기 시간 초과 (2분)")
+    return _ig_call("POST", "me/media_publish", creation_id=creation_id)["id"]
 
 
 def post_video(item_id: str, caption: str) -> str:
@@ -396,235 +327,42 @@ def post_video(item_id: str, caption: str) -> str:
     return "make-posted"
 
 
-# ─── Card Image Rendering (Playwright) ────────────────────────────────────────
+# ─── Feed Image Prep (텍스트 없이 원본, 인스타 피드 비율 규칙에 맞게 크롭) ────
 
-_CARD_FONTS = """\
-@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,400;1,600&family=Black+Han+Sans&family=Nanum+Myeongjo:wght@400;700&display=swap');
-@import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css');
-* { margin: 0; padding: 0; box-sizing: border-box; }
-body { width: 1080px; height: 1080px; overflow: hidden; background: #121212; }
-.zzl-mark {
-  position: absolute;
-  top: 44px; left: 60px;
-  font-family: 'Pretendard', sans-serif;
-  font-size: 16px;
-  font-weight: 300;
-  letter-spacing: 0.18em;
-  color: rgba(255,255,255,0.22);
-  z-index: 10;
-}
-"""
-
-# 위치별 카드 레이아웃 (텍스트 블록 정렬 + 스크림 그라디언트 방향)
-_POSITION_LAYOUT = {
-    "bottom": dict(
-        justify="flex-end", align="flex-start", text_align="left",
-        scrim_css="bottom: 0; left: 0; width: 100%; height: 55%;"
-                  "background: linear-gradient(to top, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0.4) 60%, rgba(0,0,0,0) 100%);"),
-    "top": dict(
-        justify="flex-start", align="flex-start", text_align="left",
-        scrim_css="top: 0; left: 0; width: 100%; height: 55%;"
-                  "background: linear-gradient(to bottom, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0.4) 60%, rgba(0,0,0,0) 100%);"),
-    "left": dict(
-        justify="center", align="flex-start", text_align="left",
-        scrim_css="top: 0; left: 0; width: 62%; height: 100%;"
-                  "background: linear-gradient(to right, rgba(0,0,0,0.82) 0%, rgba(0,0,0,0.35) 65%, rgba(0,0,0,0) 100%);"),
-    "right": dict(
-        justify="center", align="flex-end", text_align="right",
-        scrim_css="top: 0; right: 0; width: 62%; height: 100%;"
-                  "background: linear-gradient(to left, rgba(0,0,0,0.82) 0%, rgba(0,0,0,0.35) 65%, rgba(0,0,0,0) 100%);"),
-    "center": dict(
-        justify="center", align="center", text_align="center",
-        scrim_css="top: 0; left: 0; width: 100%; height: 100%;"
-                  "background: radial-gradient(circle, rgba(0,0,0,0.45) 0%, rgba(0,0,0,0.72) 100%);"),
-}
-
-# 유형별 타이포그래피 톤
-_TYPE_TYPOGRAPHY = {
-    "유머형": dict(
-        main_family="'Black Han Sans', 'Pretendard', 'Apple SD Gothic Neo', sans-serif",
-        main_size="78px", main_weight="400", main_color="#FFFFFF",
-        sub_family="'Pretendard', 'Apple SD Gothic Neo', sans-serif", sub_style="normal",
-        sub_weight="500", sub_size="30px", sub_color="rgba(255,255,255,0.7)"),
-    "다큐형": dict(
-        main_family="'Nanum Myeongjo', Georgia, serif",
-        main_size="52px", main_weight="400", main_color="#FFFFFF",
-        sub_family="'Nanum Myeongjo', Georgia, serif", sub_style="normal",
-        sub_weight="400", sub_size="26px", sub_color="rgba(255,255,255,0.65)"),
-    "공감형": dict(
-        main_family="'Pretendard', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif",
-        main_size="66px", main_weight="700", main_color="#FFFFFF",
-        sub_family="'Cormorant Garamond', Georgia, serif", sub_style="italic",
-        sub_weight="400", sub_size="32px", sub_color="rgba(255,255,255,0.75)"),
-}
+FEED_MIN_RATIO = 4 / 5   # 인스타 피드가 받는 가로:세로 범위 (세로 4:5 ~ 가로 1.91:1)
+FEED_MAX_RATIO = 1.91
+FEED_WIDTH = 1080
 
 
-def _esc(s: str) -> str:
-    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+def _center_crop(img: Image.Image, ratio: float) -> Image.Image:
+    w, h = img.size
+    if w / h > ratio:
+        nw = round(h * ratio)
+        left = (w - nw) // 2
+        return img.crop((left, 0, left + nw, h))
+    nh = round(w / ratio)
+    top = (h - nh) // 2
+    return img.crop((0, top, w, top + nh))
 
 
-def _build_card_html(image_b64: str, main_copy: str, sub_copy: str,
-                      content_type: str = "감성형", position: str = "bottom",
-                      card_style: str = "bar") -> str:
-    main_html = _esc(main_copy).replace("\n", "<br>")
-    sub_html  = _esc(sub_copy).replace("\n", "<br>")
-    typo = _TYPE_TYPOGRAPHY.get(content_type, _TYPE_TYPOGRAPHY["공감형"])
-    _accent = ""
-    _dot_html = ""
-
-    if position == "split":
-        # 정보+감동형 전용: 상단에 생태 정보(작게, sub) + 하단에 관계 메시지(강조, main)
-        return f"""<!DOCTYPE html>
-<html>
-<head>
-<meta charset="UTF-8">
-<style>
-{_CARD_FONTS}
-.card {{
-  width: 1080px; height: 1080px;
-  position: relative;
-  background-image: url('data:image/jpeg;base64,{image_b64}');
-  background-size: cover;
-  background-position: center;
-}}
-.scrim-top {{
-  position: absolute;
-  top: 0; left: 0; width: 100%; height: 32%;
-  background: linear-gradient(to bottom, rgba(0,0,0,0.78) 0%, rgba(0,0,0,0) 100%);
-  pointer-events: none;
-}}
-.scrim-bottom {{
-  position: absolute;
-  bottom: 0; left: 0; width: 100%; height: 48%;
-  background: linear-gradient(to top, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0.4) 60%, rgba(0,0,0,0) 100%);
-  pointer-events: none;
-}}
-.info-block {{
-  position: absolute;
-  top: 56px; left: 60px; right: 60px;
-  z-index: 10;
-  font-family: {typo['sub_family']};
-  font-style: {typo['sub_style']};
-  font-weight: {typo['sub_weight']};
-  font-size: {typo['sub_size']};
-  color: {typo['sub_color']};
-  line-height: 1.4;
-  word-break: keep-all;
-  overflow-wrap: break-word;
-}}
-.message-block {{
-  position: absolute;
-  bottom: 60px; left: 60px; right: 60px;
-  z-index: 10;
-  font-family: {typo['main_family']};
-  font-weight: {typo['main_weight']};
-  font-size: {typo['main_size']};
-  color: {typo['main_color']};
-  line-height: 1.2;
-  letter-spacing: -0.025em;
-  word-break: keep-all;
-  overflow-wrap: break-word;
-}}
-</style>
-</head>
-<body>
-<div class="card">
-  <div class="scrim-top"></div>
-  <div class="scrim-bottom"></div>
-  <span class="zzl-mark">ZZL</span>
-  <div class="info-block">{sub_html}</div>
-  <div class="message-block">{_dot_html}{main_html}</div>
-</div>
-</body>
-</html>"""
-
-    layout = _POSITION_LAYOUT.get(position, _POSITION_LAYOUT["bottom"])
-    return f"""<!DOCTYPE html>
-<html>
-<head>
-<meta charset="UTF-8">
-<style>
-{_CARD_FONTS}
-.card {{
-  width: 1080px; height: 1080px;
-  position: relative;
-  background-image: url('data:image/jpeg;base64,{image_b64}');
-  background-size: cover;
-  background-position: center;
-  display: flex;
-  flex-direction: column;
-  justify-content: {layout['justify']};
-  align-items: {layout['align']};
-  padding: 60px;
-}}
-.scrim {{
-  position: absolute;
-  {layout['scrim_css']}
-  pointer-events: none;
-}}
-.text-block {{
-  position: relative;
-  z-index: 10;
-  max-width: 760px;
-  text-align: {layout['text_align']};
-  {_accent}
-}}
-.main-copy {{
-  font-family: {typo['main_family']};
-  font-size: {typo['main_size']};
-  font-weight: {typo['main_weight']};
-  color: {typo['main_color']};
-  line-height: 1.18;
-  letter-spacing: -0.025em;
-  margin-bottom: 16px;
-  word-break: keep-all;
-  overflow-wrap: break-word;
-}}
-.sub-copy {{
-  font-family: {typo['sub_family']};
-  font-style: {typo['sub_style']};
-  font-weight: {typo['sub_weight']};
-  font-size: {typo['sub_size']};
-  color: {typo['sub_color']};
-  line-height: 1.3;
-  letter-spacing: 0.01em;
-  word-break: keep-all;
-  overflow-wrap: break-word;
-}}
-</style>
-</head>
-<body>
-<div class="card">
-  <div class="scrim"></div>
-  <span class="zzl-mark">ZZL</span>
-  <div class="text-block">
-    {_dot_html}<div class="main-copy">{main_html}</div>
-    <div class="sub-copy">{sub_html}</div>
-  </div>
-</div>
-</body>
-</html>"""
-
-
-async def render_card_image(image_bytes: bytes, main_copy: str, sub_copy: str,
-                             content_type: str = "감성형", position: str = "bottom",
-                             card_style: str = "bar") -> bytes:
-    """Playwright로 HTML 카드를 렌더링해서 JPEG bytes 반환."""
-    from playwright.async_api import async_playwright
-
-    b64 = base64.b64encode(image_bytes).decode()
-    html = _build_card_html(b64, main_copy, sub_copy, content_type, position, card_style)
-
-    async with async_playwright() as p:
-        browser = await p.chromium.launch(
-            args=["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"]
-        )
-        page = await browser.new_page(viewport={"width": 1080, "height": 1080})
-        await page.set_content(html, wait_until="networkidle", timeout=30000)
-        screenshot = await page.screenshot(type="jpeg", quality=92, full_page=False)
-        await browser.close()
-
-    return screenshot
+def prepare_feed_images(images: list[bytes]) -> list[bytes]:
+    """EXIF 회전 보정 후 첫 장 비율(허용 범위로 맞춤)로 모든 장을 가운데 크롭해 JPEG로 반환.
+    카루셀은 모든 장이 같은 비율이어야 넘길 때 잘리지 않는다."""
+    opened = []
+    for b in images:
+        with Image.open(io.BytesIO(b)) as src:
+            opened.append(ImageOps.exif_transpose(src).convert("RGB"))
+    w, h = opened[0].size
+    ratio = min(max(w / h, FEED_MIN_RATIO), FEED_MAX_RATIO)
+    out = []
+    for img in opened:
+        img = _center_crop(img, ratio)
+        if img.width > FEED_WIDTH:
+            img = img.resize((FEED_WIDTH, round(FEED_WIDTH / ratio)), Image.LANCZOS)
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=92)
+        out.append(buf.getvalue())
+    return out
 
 
 # ─── Claude API ────────────────────────────────────────────────────────────────
@@ -670,8 +408,8 @@ def _repair_json(text: str) -> str:
     return "".join(out)
 
 
-def _parse_single_content(raw: str) -> dict:
-    """BRAND_PROMPT의 JSON 출력(유형/포맷/배치/슬라이드)을 파싱."""
+def _parse_caption_content(raw: str) -> dict:
+    """캡션 프롬프트의 JSON 출력(제목/캡션)을 파싱."""
     text = raw.strip()
     if "```" in text:
         fence = "```json" if "```json" in text else "```"
@@ -683,38 +421,7 @@ def _parse_single_content(raw: str) -> dict:
         try:
             data = json.loads(_repair_json(text))
         except json.JSONDecodeError:
-            print(f"[_parse_single_content] JSON 파싱 실패: {e}\n--- raw ---\n{raw}\n-----------")
-            raise
-    slides = data.get("slides") or [{"main": "", "sub": ""}]
-    return {
-        "analysis":      data.get("analysis", ""),
-        "content_type":  data.get("content_type", "감성형"),
-        "type_reason":   data.get("type_reason", ""),
-        "format":        data.get("format", "단일"),
-        "text_position": data.get("text_position", "bottom"),
-        "card_style":    data.get("card_style", "bar"),
-        "slides":        slides,
-        "main_copy":     slides[0].get("main", ""),
-        "sub_copy":      slides[0].get("sub", ""),
-        "caption":       data.get("caption", ""),
-        "raw":           raw,
-    }
-
-
-def _parse_video_content(raw: str) -> dict:
-    """VIDEO_BRAND_PROMPT의 JSON 출력(제목/캡션)을 파싱."""
-    text = raw.strip()
-    if "```" in text:
-        fence = "```json" if "```json" in text else "```"
-        text = text.split(fence, 1)[1].split("```", 1)[0]
-    text = text.strip()
-    try:
-        data = json.loads(text)
-    except json.JSONDecodeError as e:
-        try:
-            data = json.loads(_repair_json(text))
-        except json.JSONDecodeError:
-            print(f"[_parse_video_content] JSON 파싱 실패: {e}\n--- raw ---\n{raw}\n-----------")
+            print(f"[_parse_caption_content] JSON 파싱 실패: {e}\n--- raw ---\n{raw}\n-----------")
             raise
     return {
         "analysis": data.get("analysis", ""),
@@ -724,107 +431,31 @@ def _parse_video_content(raw: str) -> dict:
     }
 
 
-def generate_video_caption(frames: list[bytes]) -> dict:
-    client = _ANTHROPIC_CLIENT
-    parts = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
-              "data": base64.b64encode(f).decode()}} for f in frames]
-    parts.append({"type": "text", "text": VIDEO_BRAND_PROMPT})
-    resp = client.messages.create(
+def _image_parts(images: list[bytes]) -> list[dict]:
+    return [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
+             "data": base64.b64encode(img).decode()}} for img in images[:10]]
+
+
+def generate_caption(images: list[bytes], prompt: str) -> dict:
+    resp = _ANTHROPIC_CLIENT.messages.create(
         model="claude-opus-4-8", max_tokens=1200,
-        messages=[{"role": "user", "content": parts}],
+        messages=[{"role": "user", "content": _image_parts(images) + [{"type": "text", "text": prompt}]}],
     )
-    return _parse_video_content(resp.content[0].text.strip())
+    return _parse_caption_content(resp.content[0].text.strip())
 
 
-def regenerate_video_caption(frames: list[bytes], original_raw: str, edit_request: str) -> dict:
-    client = _ANTHROPIC_CLIENT
-    parts = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
-              "data": base64.b64encode(f).decode()}} for f in frames]
-    parts.append({"type": "text", "text": VIDEO_BRAND_PROMPT})
-    resp = client.messages.create(
+def regenerate_caption(images: list[bytes], prompt: str, original_raw: str, edit_request: str) -> dict:
+    resp = _ANTHROPIC_CLIENT.messages.create(
         model="claude-opus-4-8", max_tokens=1200,
         messages=[
-            {"role": "user", "content": parts},
+            {"role": "user", "content": _image_parts(images) + [{"type": "text", "text": prompt}]},
             {"role": "assistant", "content": original_raw},
             {"role": "user", "content": (
                 f"수정 요청: {edit_request}\n\n위 내용을 수정해주세요. 출력 형식(JSON 구조)은 그대로 유지해주세요."
             )},
         ],
     )
-    return _parse_video_content(resp.content[0].text.strip())
-
-
-def _parse_content(raw: str) -> dict:
-    sections, current, lines = {}, None, []
-    for line in raw.split("\n"):
-        s = line.strip()
-        if s.startswith("[") and s.endswith("]"):
-            if current:
-                sections[current] = "\n".join(lines).strip()
-            current, lines = s[1:-1], []
-        else:
-            lines.append(line)
-    if current:
-        sections[current] = "\n".join(lines).strip()
-    return {
-        "analysis":    sections.get("사진 분석", ""),
-        "main_copy":   sections.get("카드 메인 카피", ""),
-        "sub_copy":    sections.get("카드 서브 카피", ""),
-        "caption":     sections.get("캡션 전문", ""),
-        "slide_order": sections.get("슬라이드 순서", ""),
-        "raw": raw,
-    }
-
-
-def generate_content(image_bytes: bytes) -> dict:
-    client = _ANTHROPIC_CLIENT
-    b64 = base64.b64encode(image_bytes).decode()
-    resp = client.messages.create(
-        model="claude-opus-4-8", max_tokens=2200,
-        messages=[{"role": "user", "content": [
-            {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": b64}},
-            {"type": "text", "text": BRAND_PROMPT},
-        ]}],
-    )
-    return _parse_single_content(resp.content[0].text.strip())
-
-
-def generate_content_multi(images: list[bytes]) -> dict:
-    client = _ANTHROPIC_CLIENT
-    parts = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
-              "data": base64.b64encode(img).decode()}} for img in images[:10]]
-    parts.append({"type": "text", "text": f"총 {len(images)}장입니다.\n\n{MULTI_BRAND_PROMPT}"})
-    resp = client.messages.create(
-        model="claude-opus-4-8", max_tokens=1000,
-        messages=[{"role": "user", "content": parts}],
-    )
-    return _parse_content(resp.content[0].text.strip())
-
-
-def regenerate_with_edit(image_bytes: bytes, original_raw: str, edit_request: str, multi: bool = False) -> dict:
-    """multi=True면 멀티 사진 카루셀(MULTI_BRAND_PROMPT, 구 bracket 포맷)용 수정."""
-    client = _ANTHROPIC_CLIENT
-    b64 = base64.b64encode(image_bytes).decode()
-    prompt = MULTI_BRAND_PROMPT if multi else BRAND_PROMPT
-    keep_note = "출력 형식은 그대로 유지해주세요." if multi else "출력 형식(JSON 구조)은 그대로 유지해주세요."
-    resp = client.messages.create(
-        model="claude-opus-4-8", max_tokens=2200,
-        messages=[
-            {"role": "user", "content": [
-                {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": b64}},
-                {"type": "text", "text": prompt},
-            ]},
-            {"role": "assistant", "content": original_raw},
-            {"role": "user", "content": (
-                f"수정 요청: {edit_request}\n\n"
-                f"위 내용을 수정해주세요. 요청에 카피 문구뿐 아니라 유형(content_type), "
-                f"포맷(format), 텍스트 위치(text_position) 변경이 포함되어 있다면 해당 필드도 "
-                f"요청에 맞게 함께 갱신해주세요. {keep_note}"
-            )},
-        ],
-    )
-    raw = resp.content[0].text.strip()
-    return _parse_content(raw) if multi else _parse_single_content(raw)
+    return _parse_caption_content(resp.content[0].text.strip())
 
 
 # ─── Scheduled Posting (평일 12:00 KST=03:00 UTC / 주말 21:00 KST=12:00 UTC) ──
@@ -881,77 +512,53 @@ def _approval_keyboard(post_key: str, is_multi: bool, is_video: bool = False) ->
     ])
 
 
-# ─── Single Photo Processing ──────────────────────────────────────────────────
+# ─── Photo Processing (텍스트 없이 원본 사진 + 캡션, 여러 장이면 카루셀) ───────
 
-async def _process_single(msg, image_bytes: bytes, context: ContextTypes.DEFAULT_TYPE, status_msg):
+async def _send_photo_preview(context: ContextTypes.DEFAULT_TYPE, post_key: str, post: dict, heading: str):
+    images = post["images"]
+    is_carousel = len(images) > 1
+    text = f"{heading}\n제출: {post['submitter']} | {post['ts'][-5:]}\n\n📌 {post['title']}"
+    keyboard = _approval_keyboard(post_key, is_carousel)
+    if is_carousel:
+        # 앨범에는 버튼을 붙일 수 없어서 승인 버튼은 바로 아래 글 메시지에 붙임
+        await context.bot.send_media_group(chat_id=APPROVAL_CHAT_ID, media=[InputMediaPhoto(img) for img in images])
+        await context.bot.send_message(chat_id=APPROVAL_CHAT_ID, text=text, parse_mode="Markdown", reply_markup=keyboard)
+    else:
+        await context.bot.send_photo(
+            chat_id=APPROVAL_CHAT_ID, photo=images[0],
+            caption=text[:1024], parse_mode="Markdown", reply_markup=keyboard,
+        )
+    await context.bot.send_message(
+        chat_id=APPROVAL_CHAT_ID,
+        text=f"📝 *캡션 전문*\n\n{post['caption']}",
+        parse_mode="Markdown",
+    )
+
+
+async def _process_photos(msg, photos: list[bytes], context: ContextTypes.DEFAULT_TYPE, status_msg):
     try:
-        content = generate_content(image_bytes)
+        images = prepare_feed_images(photos[:10])
+        content = generate_caption(images, photo_prompt(len(images)))
     except Exception as e:
         await status_msg.edit_text(f"콘텐츠 생성 실패: {e}")
         return
 
-    slides = content["slides"]
-    is_carousel = content["format"] == "캐러셀" and len(slides) > 1
-    n_cards = 2 if is_carousel else 1
-    await status_msg.edit_text(f"카드 이미지 제작 중... 🎨 ({content['content_type']} · {'캐러셀 2장' if is_carousel else '단일'})")
-
-    card_images = []
-    for i in range(n_cards):
-        slide = slides[i] if i < len(slides) else slides[0]
-        try:
-            card_images.append(await render_card_image(
-                image_bytes, slide.get("main", ""), slide.get("sub", ""),
-                content["content_type"], content["text_position"], content.get("card_style", "bar"),
-            ))
-        except Exception as e:
-            print(f"카드 렌더링 실패 ({i}): {e}")
-            card_images.append(image_bytes)
-
     await status_msg.delete()
 
-    post_key = f"{abs(msg.chat_id) % 10000}_{msg.message_id}"
-    context.bot_data[post_key] = {
-        "type": "carousel" if is_carousel else "single",
-        "card_image": card_images[0],
-        "card_images": card_images,
-        "original_image": image_bytes,
+    is_carousel = len(images) > 1
+    post_key = f"{'grp_' if is_carousel else ''}{abs(msg.chat_id) % 10000}_{msg.message_id}"
+    post = {
+        "type": "carousel" if is_carousel else "photo",
+        "images": images,
         "caption": content["caption"],
-        "main_copy": content["main_copy"],
-        "sub_copy": content["sub_copy"],
-        "content_type": content["content_type"],
+        "title": content["title"],
         "raw_output": content["raw"],
         "submitter": (msg.from_user.full_name if msg.from_user else '채널'),
         "ts": datetime.now(KST).strftime("%Y-%m-%d %H:%M"),
     }
-
-    keyboard = _approval_keyboard(post_key, is_carousel)
-    submitter = msg.from_user.full_name if msg.from_user else '채널'
-    header = (
-        f"📸 *콘텐츠 미리보기*\n"
-        f"제출: {submitter} | {datetime.now(KST).strftime('%H:%M')}\n\n"
-        f"🏷 유형: *{content['content_type']}* ({'캐러셀 2장' if is_carousel else '단일'})\n"
-        f"   → {content['type_reason']}\n\n"
-    )
-    if is_carousel:
-        preview = header + (
-            f"1️⃣ *{slides[0].get('main','')}*\n   _{slides[0].get('sub','')}_\n\n"
-            f"2️⃣ *{slides[1].get('main','')}*\n   _{slides[1].get('sub','')}_"
-        )
-    else:
-        preview = header + f"📌 메인: *{content['main_copy']}*\n💬 서브: _{content['sub_copy']}_"
-
-    await context.bot.send_photo(
-        chat_id=APPROVAL_CHAT_ID, photo=card_images[0],
-        caption=preview[:1024], parse_mode="Markdown", reply_markup=keyboard,
-    )
-    if is_carousel:
-        await context.bot.send_photo(chat_id=APPROVAL_CHAT_ID, photo=card_images[1], caption="2️⃣ 두 번째 슬라이드")
-    # 전체 캡션 별도 메시지로 전송
-    await context.bot.send_message(
-        chat_id=APPROVAL_CHAT_ID,
-        text=f"📝 *캡션 전문*\n\n{content['caption']}",
-        parse_mode="Markdown",
-    )
+    context.bot_data[post_key] = post
+    heading = f"🖼 *카루셀 미리보기* ({len(images)}장)" if is_carousel else "📸 *사진 콘텐츠 미리보기*"
+    await _send_photo_preview(context, post_key, post, heading)
     if msg.chat_id != APPROVAL_CHAT_ID:
         await msg.reply_text("담당자에게 승인 요청을 보냈습니다. ✉️")
 
@@ -965,7 +572,7 @@ async def _process_video(msg, video_bytes: bytes, context: ContextTypes.DEFAULT_
         await status_msg.edit_text(f"프레임 추출 실패: {e}")
         return
     try:
-        content = generate_video_caption(frames)
+        content = generate_caption(frames, VIDEO_BRAND_PROMPT)
     except Exception as e:
         await status_msg.edit_text(f"콘텐츠 생성 실패: {e}")
         return
@@ -1004,72 +611,36 @@ async def _process_video(msg, video_bytes: bytes, context: ContextTypes.DEFAULT_
         await msg.reply_text("담당자에게 승인 요청을 보냈습니다. ✉️")
 
 
-# ─── Multi Photo Processing ───────────────────────────────────────────────────
+# ─── Multi Photo Collection (앨범으로 보낸 여러 장 → 카루셀) ───────────────────
 
 async def _process_group(gid: str, context: ContextTypes.DEFAULT_TYPE):
     await asyncio.sleep(3)
     group = _pending_groups.pop(gid, None)
     if not group:
         return
+    await group["status_msg"].edit_text(f"사진 {len(group['photos'])}장 분석 중... ⏳")
+    await _process_photos(group["msg"], group["photos"], context, group["status_msg"])
 
-    photos, msg, status_msg = group["photos"], group["msg"], group["status_msg"]
-    n = len(photos)
-    await status_msg.edit_text(f"사진 {n}장 분석 중... ⏳")
 
+async def _edit_query_message(query, text: str):
+    """승인 버튼은 사진·영상 캡션에 붙어 있거나, 카루셀처럼 글 메시지에 붙어 있다."""
+    if query.message.text is not None:
+        await query.edit_message_text(text)
+    else:
+        await query.edit_message_caption(text)
+
+
+async def _mark_edited(bot, chat_id: int, message_id: int):
+    note = "✏️ *수정됨* — 아래 새 버전을 확인하세요."
     try:
-        content = generate_content_multi(photos)
-    except Exception as e:
-        await status_msg.edit_text(f"콘텐츠 생성 실패: {e}")
-        return
-
-    await status_msg.edit_text(f"카드 이미지 제작 중... 🎨 ({n}장)")
-
-    card_images = []
-    for i, photo in enumerate(photos):
+        await bot.edit_message_caption(chat_id=chat_id, message_id=message_id,
+                                       caption=note, parse_mode="Markdown", reply_markup=None)
+    except Exception:
         try:
-            if i == 0:
-                card_images.append(await render_card_image(photo, content["main_copy"], content["sub_copy"]))
-            else:
-                card_images.append(photo)
-        except Exception as e:
-            print(f"카드 렌더링 실패 ({i}): {e}")
-            card_images.append(photo)
-
-    await status_msg.delete()
-
-    post_key = f"grp_{abs(msg.chat_id) % 10000}_{msg.message_id}"
-    context.bot_data[post_key] = {
-        "type": "multi",
-        "card_images": card_images,
-        "original_images": photos,
-        "caption": content["caption"],
-        "main_copy": content["main_copy"],
-        "sub_copy": content["sub_copy"],
-        "slide_order": content["slide_order"],
-        "raw_output": content["raw"],
-        "submitter": (msg.from_user.full_name if msg.from_user else '채널'),
-        "ts": datetime.now(KST).strftime("%Y-%m-%d %H:%M"),
-    }
-
-    keyboard = _approval_keyboard(post_key, True)
-    preview = (
-        f"🖼 *카루셀 미리보기* ({n}장)\n"
-        f"제출: {(msg.from_user.full_name if msg.from_user else '채널')} | {datetime.now(KST).strftime('%H:%M')}\n\n"
-        f"📋 순서: {content['slide_order']}\n\n"
-        f"📌 메인: *{content['main_copy']}*\n"
-        f"💬 서브: _{content['sub_copy']}_"
-    )
-    await context.bot.send_photo(
-        chat_id=APPROVAL_CHAT_ID, photo=card_images[0],
-        caption=preview[:1024], parse_mode="Markdown", reply_markup=keyboard,
-    )
-    await context.bot.send_message(
-        chat_id=APPROVAL_CHAT_ID,
-        text=f"📝 *캡션 전문*\n\n{content['caption']}",
-        parse_mode="Markdown",
-    )
-    if msg.chat_id != APPROVAL_CHAT_ID:
-        await msg.reply_text(f"사진 {n}장 승인 요청을 보냈습니다. ✉️")
+            await bot.edit_message_text(chat_id=chat_id, message_id=message_id,
+                                        text=note, parse_mode="Markdown", reply_markup=None)
+        except Exception:
+            pass  # 이미 삭제됐거나 수정할 수 없는 메시지
 
 
 # ─── Telegram Handlers ─────────────────────────────────────────────────────────
@@ -1098,7 +669,7 @@ async def handle_photo(update: Update, context: ContextTypes.DEFAULT_TYPE):
         _pending_groups[gid]["photos"].append(photo_bytes)
     else:
         status_msg = await msg.reply_text("사진 분석 중... ⏳ (20~40초 소요)")
-        await _process_single(msg, photo_bytes, context, status_msg)
+        await _process_photos(msg, [photo_bytes], context, status_msg)
 
 
 async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -1155,36 +726,34 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         post_type, post_key = rest.split("_", 1)
         post = context.bot_data.get(post_key)
         if not post:
-            await query.edit_message_caption("⚠️ 세션 만료.")
+            await _edit_query_message(query, "⚠️ 세션 만료.")
             return
-        await query.edit_message_caption("큐에 추가 중... ⏳")
+        await _edit_query_message(query, "큐에 추가 중... ⏳")
         try:
             item_id = str(uuid.uuid4())[:8]
-            if post_type == "photo":
-                media_path = save_media_to_queue(post["card_image"], item_id, "photo")
-                scheduled = add_to_queue(item_id, "photo", media_path, post["caption"],
-                                         post["main_copy"], post["sub_copy"], post["raw_output"])
-            elif post_type == "carousel":
-                paths = [save_media_to_queue(img, item_id, f"carousel_{i}")
-                         for i, img in enumerate(post["card_images"])]
-                scheduled = add_to_queue(item_id, "carousel", paths[0], post["caption"],
-                                         post["main_copy"], post["sub_copy"], post["raw_output"],
-                                         extra_media=paths[1:])
+            if post_type in ("photo", "carousel"):
+                images = post["images"]
+                kind = "carousel" if len(images) > 1 else "photo"
+                paths = [save_media_to_queue(img, item_id, f"carousel_{i}" if kind == "carousel" else "photo")
+                         for i, img in enumerate(images)]
+                scheduled = add_to_queue(item_id, kind, paths[0], post["caption"],
+                                         post["title"], "", post["raw_output"], extra_media=paths[1:])
             elif post_type == "video":
                 media_path = save_video_to_queue(post["video_bytes"], item_id)
                 scheduled = add_to_queue(item_id, "video", media_path, post["caption"],
                                          post["title"], "", post["raw_output"])
             else:
-                await query.edit_message_caption("❌ 지원하지 않는 타입입니다.")
+                await _edit_query_message(query, "❌ 지원하지 않는 타입입니다.")
                 return
             day_ko = ["월","화","수","목","금","토","일"][datetime.strptime(scheduled, "%Y-%m-%d").weekday()]
-            await query.edit_message_caption(
+            await _edit_query_message(
+                query,
                 f"✅ 큐에 추가됐습니다!\n\n"
                 f"📅 {scheduled[:7].replace('-','/')}/{scheduled[8:]} ({day_ko}) {get_post_time(scheduled)}\n"
-                f"📌 {post.get('main_copy') or post.get('title', '')}"
+                f"📌 {post['title']}"
             )
         except Exception as e:
-            await query.edit_message_caption(f"❌ 큐 추가 실패\n{e}")
+            await _edit_query_message(query, f"❌ 큐 추가 실패\n{e}")
         finally:
             context.bot_data.pop(post_key, None)
         return
@@ -1193,19 +762,12 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         post_key = data[5:]
         post = context.bot_data.get(post_key)
         if not post:
-            await query.edit_message_caption("⚠️ 세션 만료.")
+            await _edit_query_message(query, "⚠️ 세션 만료.")
             return
-        if post.get("type") == "video":
-            edit_data = {
-                "post_key": post_key, "raw": post["raw_output"], "frames": post["frames"],
-                "orig_msg_id": query.message.message_id, "orig_chat_id": query.message.chat_id,
-            }
-        else:
-            img = post.get("original_image") or (post.get("original_images", [None])[0])
-            edit_data = {
-                "post_key": post_key, "raw": post["raw_output"], "image_bytes": img,
-                "orig_msg_id": query.message.message_id, "orig_chat_id": query.message.chat_id,
-            }
+        edit_data = {
+            "post_key": post_key, "raw": post["raw_output"],
+            "orig_msg_id": query.message.message_id, "orig_chat_id": query.message.chat_id,
+        }
         context.bot_data[f"edit_{query.from_user.id}"] = edit_data
         context.bot_data[f"edit_{query.message.chat_id}"] = edit_data  # 채널 익명 포스팅 대응
         await query.message.reply_text("어떤 부분을 수정할까요?")
@@ -1213,7 +775,7 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if data.startswith("reject_"):
         context.bot_data.pop(data[7:], None)
-        await query.edit_message_caption("❌ 거절됐습니다.")
+        await _edit_query_message(query, "❌ 거절됐습니다.")
         return
 
 
@@ -1234,24 +796,19 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await msg.reply_text("수정 중... ⏳")
         try:
             if item["post_type"] == "video":
-                frames = _extract_video_frames(Path(item["media_path"]).read_bytes())
-                new = regenerate_video_caption(frames, qedit["raw"], msg.text)
-                item.update({"caption": new["caption"], "main_copy": new["title"], "raw_output": new["raw"]})
-                save_queue(queue)
-                await msg.reply_text(
-                    f"✅ 수정 완료. 예약일 {item['scheduled_date']} 유지.\n\n"
-                    f"📌 {new['title']}\n\n{new['caption']}"
-                )
+                images = _extract_video_frames(Path(item["media_path"]).read_bytes())
+                prompt = VIDEO_BRAND_PROMPT
             else:
-                img_bytes = Path(item["media_path"]).read_bytes()
-                new = regenerate_with_edit(img_bytes, qedit["raw"], msg.text)
-                item.update({"caption": new["caption"], "main_copy": new["main_copy"],
-                             "sub_copy": new["sub_copy"], "raw_output": new["raw"]})
-                save_queue(queue)
-                await msg.reply_text(
-                    f"✅ 수정 완료. 예약일 {item['scheduled_date']} 유지.\n\n"
-                    f"📌 {new['main_copy']}\n💬 {new['sub_copy']}\n\n{new['caption']}"
-                )
+                paths = [item["media_path"]] + (item.get("extra_media") or [])
+                images = [Path(p).read_bytes() for p in paths]
+                prompt = photo_prompt(len(images))
+            new = regenerate_caption(images, prompt, qedit["raw"], msg.text)
+            item.update({"caption": new["caption"], "main_copy": new["title"], "raw_output": new["raw"]})
+            save_queue(queue)
+            await msg.reply_text(
+                f"✅ 수정 완료. 예약일 {item['scheduled_date']} 유지.\n\n"
+                f"📌 {new['title']}\n\n{new['caption']}"
+            )
         except Exception as e:
             await msg.reply_text(f"❌ 수정 실패: {e}")
         return
@@ -1266,11 +823,10 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await msg.reply_text("⚠️ 세션 만료.")
         return
     await msg.reply_text("수정 중... ⏳")
-    post_type = post.get("type")
 
-    if post_type == "video":
-        try:
-            new = regenerate_video_caption(edit_state["frames"], edit_state["raw"], msg.text)
+    try:
+        if post.get("type") == "video":
+            new = regenerate_caption(post["frames"], VIDEO_BRAND_PROMPT, edit_state["raw"], msg.text)
             post.update({"caption": new["caption"], "title": new["title"], "raw_output": new["raw"]})
             caption_preview = (
                 f"🎬 *수정된 영상 미리보기*\n📌 {new['title']}\n\n📝 캡션:\n{new['caption'][:400]}..."
@@ -1280,84 +836,11 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 caption=caption_preview[:1024], parse_mode="Markdown",
                 reply_markup=_approval_keyboard(post_key, False, is_video=True),
             )
-            orig_msg_id = edit_state.get("orig_msg_id")
-            orig_chat_id = edit_state.get("orig_chat_id")
-            if orig_msg_id and orig_chat_id:
-                try:
-                    await context.bot.edit_message_caption(
-                        chat_id=orig_chat_id, message_id=orig_msg_id,
-                        caption="✏️ *수정됨* — 아래 새 버전을 확인하세요.",
-                        parse_mode="Markdown", reply_markup=None,
-                    )
-                except Exception:
-                    pass
-        except Exception as e:
-            await msg.reply_text(f"❌ 수정 실패: {e}")
-        return
-
-    is_legacy_multi = post_type == "multi"   # 여러 장 업로드 카루셀 (구 방식, MULTI_BRAND_PROMPT)
-    try:
-        new = regenerate_with_edit(edit_state["image_bytes"], edit_state["raw"], msg.text, multi=is_legacy_multi)
-
-        if is_legacy_multi:
-            try:
-                card_image = await render_card_image(edit_state["image_bytes"], new["main_copy"], new["sub_copy"])
-            except Exception:
-                card_image = edit_state["image_bytes"]
-            post["card_images"][0] = card_image
-            post.update({"card_image": card_image, "caption": new["caption"],
-                         "main_copy": new["main_copy"], "sub_copy": new["sub_copy"], "raw_output": new["raw"]})
-            preview_imgs = post["card_images"]
-            is_carousel = True
-            new["content_type"] = "멀티 카루셀"
         else:
-            slides = new["slides"]
-            is_carousel = new["format"] == "캐러셀" and len(slides) > 1
-            n_cards = 2 if is_carousel else 1
-            card_images = []
-            for i in range(n_cards):
-                slide = slides[i] if i < len(slides) else slides[0]
-                try:
-                    card_images.append(await render_card_image(
-                        edit_state["image_bytes"], slide.get("main", ""), slide.get("sub", ""),
-                        new["content_type"], new["text_position"], new.get("card_style", "bar"),
-                    ))
-                except Exception:
-                    card_images.append(edit_state["image_bytes"])
-            post.update({
-                "type": "carousel" if is_carousel else "single",
-                "card_image": card_images[0], "card_images": card_images,
-                "caption": new["caption"], "main_copy": new["main_copy"], "sub_copy": new["sub_copy"],
-                "content_type": new["content_type"], "raw_output": new["raw"],
-            })
-            preview_imgs = card_images
-
-        caption = (
-            f"📸 *수정된 미리보기*\n"
-            f"🏷 유형: *{new['content_type']}* ({'캐러셀 2장' if is_carousel else '단일'})\n\n"
-            f"📌 메인: *{new['main_copy']}*\n"
-            f"💬 서브: _{new['sub_copy']}_\n\n"
-            f"📝 캡션:\n{new['caption'][:400]}..."
-        )
-        await context.bot.send_photo(
-            chat_id=APPROVAL_CHAT_ID, photo=preview_imgs[0],
-            caption=caption, parse_mode="Markdown",
-            reply_markup=_approval_keyboard(post_key, is_carousel),
-        )
-        if is_carousel and len(preview_imgs) > 1:
-            await context.bot.send_photo(chat_id=APPROVAL_CHAT_ID, photo=preview_imgs[1], caption="2️⃣ 두 번째 슬라이드")
-        # 원본 승인 메시지 버튼 비활성화 + 수정됨 표시
-        orig_msg_id = edit_state.get("orig_msg_id")
-        orig_chat_id = edit_state.get("orig_chat_id")
-        if orig_msg_id and orig_chat_id:
-            try:
-                await context.bot.edit_message_caption(
-                    chat_id=orig_chat_id, message_id=orig_msg_id,
-                    caption="✏️ *수정됨* — 아래 새 버전을 확인하세요.",
-                    parse_mode="Markdown", reply_markup=None,
-                )
-            except Exception:
-                pass  # 이미 삭제됐거나 수정 불가한 경우 무시
+            new = regenerate_caption(post["images"], photo_prompt(len(post["images"])), edit_state["raw"], msg.text)
+            post.update({"caption": new["caption"], "title": new["title"], "raw_output": new["raw"]})
+            await _send_photo_preview(context, post_key, post, "✏️ *수정된 미리보기*")
+        await _mark_edited(context.bot, edit_state["orig_chat_id"], edit_state["orig_msg_id"])
     except Exception as e:
         await msg.reply_text(f"❌ 수정 실패: {e}")
 
